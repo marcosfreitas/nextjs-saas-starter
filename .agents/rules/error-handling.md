@@ -2,7 +2,10 @@
 paths:
   - "src/shared/errors/**"
   - "src/shared/utils/api-handler.ts"
+  - "src/app/**/actions.ts"
   - "src/app/api/**"
+  - "src/core/**"
+  - "src/infrastructure/**"
 ---
 
 # Error Handling
@@ -32,9 +35,11 @@ BaseError (abstract)
 
 1. Throw typed errors — never `throw new Error('something failed')`
 2. `core/` throws `DomainError` or `AppError` subtypes only
-3. `infrastructure/` wraps external failures in `ExternalApiError` or `DatabaseError`
+3. `infrastructure/` wraps external failures in `ExternalApiError` or `DatabaseError`. The provider's own message goes to the server log, not into the error: `handleError()` sends an error's message to the client
 4. Route handlers call `handleError(err)` in the catch block — never write manual error responses
 5. The `toJSON()` on `BaseError` produces the standard envelope automatically
+6. A server action throws the same typed errors. It has no envelope, so it logs a database failure and throws a `DatabaseError` with a message safe to show
+7. A helper in `shared/` that has no HTTP meaning is outside this tree on purpose: `renderTemplate` throws a plain `Error` for a programming mistake, and `safeGet` throws `UnsafeResponseError`. The `infrastructure/` code that calls them decides how that maps
 
 ## Example
 

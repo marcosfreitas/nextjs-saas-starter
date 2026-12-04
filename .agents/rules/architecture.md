@@ -18,7 +18,7 @@ src/
 ```
 
 **Dependency rule:**
-`app/` → `features/` → `core/`; `infrastructure/` implements `core/` contracts; `shared/` used by all layers except `core/`.
+`app/` → `features/` → `core/`; `infrastructure/` implements `core/` contracts; `shared/` used by all layers except `core/`, with one exception: `core/` imports the error types from `@/shared/errors`, because a use case has to say how it failed in the same vocabulary the route answers with. Nothing else from `shared/` enters `core/`.
 
 ---
 
@@ -82,6 +82,7 @@ shared/
 ├── components/       # Shared layout pieces
 ├── config/           # assertEnv and app-wide config
 ├── errors/           # Full error hierarchy
+├── http/             # safeGet — GET for a URL others can influence
 ├── i18n/             # next-intl config, request handler, messages
 ├── providers/        # App-wide React providers (TanStack Query)
 ├── stores/           # Zustand client/UI state stores
@@ -94,6 +95,8 @@ shared/
 
 Thin handlers only — validate input, inject infrastructure, call core service, return response.
 
+A handler that only forwards to one port, with no decision in between, calls the adapter through its contract and skips the service: `checkout` and `customer-portal` do this with `IBillingProvider`. The moment a rule appears (who may buy, what a payment unlocks), it goes into a service in `core/`.
+
 ```
 app/
 ├── api/v1/              # REST endpoints
@@ -101,6 +104,8 @@ app/
 ├── (marketing)/         # Public pages
 └── auth/                # Supabase auth flow
 ```
+
+The route handler is the composition root: it is where a repository and a service are instantiated. The one other place is a session gate in `infrastructure/database/` (`requirePlatformAdmin()`), which composes the auth check with a service so every route gets the gate in one call.
 
 **Composition root pattern:**
 ```typescript
