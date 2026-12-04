@@ -34,7 +34,7 @@ paths:
 - Email code (8 digits) via Supabase Auth by default. No password, no link in the email
 - API routes and server actions: `getCurrentUser()` throws `UnauthorizedError` (401) with no session and `OnboardingRequiredError` (403) before the terms are accepted
 - Server pages: `getCurrentUserForPage()` runs the same check and redirects instead of throwing
-- `getSessionUser()` skips the onboarding check. Only for reading one's own profile
+- `getSessionUser()` skips the onboarding check. Only for reading one's own profile and for the onboarding action itself (`src/app/onboarding/actions.ts`)
 - `getCurrentUserOrNull()` for pages that handle both signed-in and anonymous visitors
 - Proxy at `src/proxy.ts` only refreshes the session cookie. No gate lives there
 - Detail: `auth-guidelines.md`
