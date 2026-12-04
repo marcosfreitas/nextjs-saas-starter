@@ -4,7 +4,7 @@
 
 1. **Plan** — `/orc` first when the change opens or closes a phase or may touch a product non-negotiable; then scope files and layers in plan mode (`/plan`)
 2. **Implement** — code; run `pnpm typecheck` before committing
-3. **Review** — correctness, contracts, layer compliance, type safety, security
+3. **Review** — correctness, contracts, layer compliance, type safety, security. Before pushing a change that touches code or migrations, run the `rules-reviewer` agent (`.claude/agents/rules-reviewer.md`) on it and fix or answer each finding: it reads these rule files fresh and quotes the rule each finding breaks
 4. **Commit** — one logical unit, conventional prefix, `Co-Authored-By` trailer
 5. **Push** — push after every commit
 
