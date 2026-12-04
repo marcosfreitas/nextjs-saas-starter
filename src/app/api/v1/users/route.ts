@@ -5,6 +5,7 @@ import { getCurrentUser, getSessionUser } from '@/infrastructure/database/auth-s
 import { createClient } from '@/infrastructure/database/server';
 import { UserRepository } from '@/infrastructure/repositories/user.repository';
 import { GetUserService } from '@/core/users/services/get-user.service';
+import { UpdateUserProfileService } from '@/core/users/services/update-user-profile.service';
 import { checkRateLimit } from '@/shared/utils/rate-limit';
 
 // Reading one's own profile is exempt from the onboarding check: the user needs
@@ -34,7 +35,8 @@ export async function PATCH(req: NextRequest) {
     const body = UpdateSchema.parse(await req.json());
     const supabase = await createClient();
     const repo = new UserRepository(supabase);
-    const user = await repo.upsert({ id: authUser.id, email: authUser.email!, name: body.name });
+    const service = new UpdateUserProfileService(repo);
+    const user = await service.execute({ id: authUser.id, email: authUser.email!, name: body.name });
     return ok(user);
   } catch (err) {
     return handleError(err);
