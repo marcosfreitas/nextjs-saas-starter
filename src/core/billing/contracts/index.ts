@@ -29,3 +29,18 @@ export interface IBillingProvider {
   createCheckout(params: CreateCheckoutParams): Promise<CheckoutSession>;
   createPortalSession(params: CreatePortalSessionParams): Promise<{ url: string }>;
 }
+
+/** A webhook delivery whose signature has been verified. */
+export interface BillingWebhookEvent {
+  /** The provider's event name, e.g. `subscription.created`. */
+  type: string;
+  data: unknown;
+}
+
+export interface IBillingWebhookVerifier {
+  /**
+   * Checks the signature over the raw body and returns the event. Throws when
+   * the signature does not match: an unverified payload must never be acted on.
+   */
+  verify(rawBody: string, headers: Record<string, string>): BillingWebhookEvent;
+}

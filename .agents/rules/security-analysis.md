@@ -12,7 +12,7 @@ paths:
 ## API Security
 - Validate ALL input with Zod before processing
 - Call `getCurrentUser()` at the top of every authenticated handler
-- Apply `checkRateLimit(identifier)` — use userId for auth'd routes, IP for public
+- Apply `checkRateLimit(identifier)` — use userId for auth'd routes, IP for public (`clientIp(req.headers)`). The default budget is 10 per 60 s; a route a provider calls in bursts (a webhook) passes its own budget instead of skipping the check, and runs it before the signature check
 - Never log sensitive data (tokens, passwords, full request bodies), and never return a secret in an error message
 
 ## Supabase
