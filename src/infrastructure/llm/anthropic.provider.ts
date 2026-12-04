@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { ILLMProvider, LLMEffort, LLMMessage, LLMOptions } from '@/core/llm/contracts';
-import { ConfigurationError, ExternalApiError, LLMRefusalError } from '@/shared/errors';
+import { assertEnv } from '@/shared/config/assert-env';
+import { BaseError, ExternalApiError, LLMRefusalError } from '@/shared/errors';
 
 /**
  * One default model, not a cost heuristic. The previous version picked Sonnet
@@ -64,13 +65,35 @@ function assertNotRefused(message: {
   );
 }
 
+/**
+ * Turns an SDK failure into the typed error the rest of the app handles.
+ *
+ * The provider's own message stays in the server log: it can name the model,
+ * the account or the request, and `handleError()` sends an error's message to
+ * the client. A cancelled request is passed through untouched so the caller
+ * still sees an abort, and errors that are already typed are left alone.
+ */
+function asExternalError(err: unknown): unknown {
+  if (err instanceof BaseError) return err;
+  if (err instanceof Anthropic.APIUserAbortError) return err;
+  if (err instanceof Anthropic.APIError) {
+    console.error('[Anthropic] Request failed:', err);
+    return new ExternalApiError('Anthropic', `Request failed (status ${err.status ?? 'none'}).`);
+  }
+  // The SDK's base error, thrown without an HTTP status (a stream that ends
+  // with no message, for example). APIError extends it, not the reverse.
+  if (err instanceof Anthropic.AnthropicError) {
+    console.error('[Anthropic] Request failed:', err);
+    return new ExternalApiError('Anthropic', 'Request failed.');
+  }
+  return err;
+}
+
 export class AnthropicProvider implements ILLMProvider {
   private client: Anthropic;
 
   constructor() {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new ConfigurationError('ANTHROPIC_API_KEY');
-    this.client = new Anthropic({ apiKey });
+    this.client = new Anthropic({ apiKey: assertEnv('ANTHROPIC_API_KEY') });
   }
 
   async complete(
@@ -107,14 +130,14 @@ export class AnthropicProvider implements ILLMProvider {
         return await attempt();
       } catch (err) {
         if (err instanceof Anthropic.RateLimitError) {
-          if (retries >= MAX_RETRIES) throw err;
+          if (retries >= MAX_RETRIES) throw asExternalError(err);
           retries++;
           const backoff = Math.pow(2, retries) * 2000;
           console.warn(`[Anthropic] Rate limited. Retry ${retries}/${MAX_RETRIES} in ${backoff}ms`);
           await new Promise((r) => setTimeout(r, backoff));
           return runAttempt();
         }
-        throw err;
+        throw asExternalError(err);
       }
     };
 
@@ -141,17 +164,21 @@ export class AnthropicProvider implements ILLMProvider {
       signal.addEventListener('abort', () => stream.abort());
     }
 
-    for await (const event of stream) {
-      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-        onChunk(event.delta.text);
-        fullText += event.delta.text;
+    try {
+      for await (const event of stream) {
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+          onChunk(event.delta.text);
+          fullText += event.delta.text;
+        }
       }
-    }
 
-    // Only the assembled message carries stop_reason. A refusal streams no text
-    // deltas at all, so without this check the caller gets an empty string and
-    // no reason for it.
-    assertNotRefused(await stream.finalMessage());
+      // Only the assembled message carries stop_reason. A refusal streams no text
+      // deltas at all, so without this check the caller gets an empty string and
+      // no reason for it.
+      assertNotRefused(await stream.finalMessage());
+    } catch (err) {
+      throw asExternalError(err);
+    }
 
     return fullText;
   }
