@@ -25,6 +25,8 @@ const OTP_LENGTH = 8;
 const OTP_EXP_SECONDS = 900;
 const MIN_EMAIL_GAP_SECONDS = 60;
 const CODE_TOKEN = /\{\{\s*\.Token\s*\}\}/;
+const TOKEN_HASH = /\{\{\s*\.TokenHash\s*\}\}/;
+const CONFIRMATION_URL = /\{\{\s*\.ConfirmationURL\s*\}\}/;
 const LINK_VARIABLE = /\{\{\s*\.(ConfirmationURL|SiteURL|RedirectTo)\s*\}\}/;
 
 /** Pure: returns the list of problems, empty when the config passes. */
@@ -74,14 +76,37 @@ export function checkAuthConfig(config) {
     );
   }
 
-  // Both templates must carry the code and no link, or new accounts get the wrong email.
-  for (const key of ['mailer_templates_confirmation_content', 'mailer_templates_magic_link_content']) {
+  // Every email that can end in a session must carry the code and no link. Recovery
+  // is in the list because, with passwords blanked, a recovery link is a sign-in link
+  // that anyone can request with the public key.
+  for (const key of [
+    'mailer_templates_confirmation_content',
+    'mailer_templates_magic_link_content',
+    'mailer_templates_recovery_content',
+  ]) {
     const body = typeof config[key] === 'string' ? config[key] : '';
     if (!CODE_TOKEN.test(body) || LINK_VARIABLE.test(body)) {
       problems.push(
         `${key} must show {{ .Token }} and no link variable (ConfirmationURL, SiteURL, RedirectTo): a mail scanner that opens a link consumes its token and leaves the code dead.`
       );
     }
+  }
+
+  // The email-change link is the one link allowed, and only in the token-hash form
+  // that /auth/confirm verifies with an explicit type.
+  const emailChange =
+    typeof config.mailer_templates_email_change_content === 'string'
+      ? config.mailer_templates_email_change_content
+      : '';
+  if (
+    CONFIRMATION_URL.test(emailChange) ||
+    !TOKEN_HASH.test(emailChange) ||
+    !emailChange.includes('/auth/confirm') ||
+    !emailChange.includes('type=email_change')
+  ) {
+    problems.push(
+      'mailer_templates_email_change_content must link to /auth/confirm with {{ .TokenHash }} and type=email_change, and must not use {{ .ConfirmationURL }}: that link lands on site_url with the token in the address.'
+    );
   }
 
   return problems;
@@ -107,7 +132,7 @@ async function main() {
 
   const problems = checkAuthConfig(await res.json());
   if (problems.length === 0) {
-    console.log('auth config passes: confirmation on, site_url not the callback, 8-digit code for 900 s, code-only templates.');
+    console.log('auth config passes: confirmation on, site_url not the callback, 8-digit code for 900 s, code-only sign-in templates, email change through /auth/confirm.');
     return;
   }
   for (const problem of problems) console.error(`FAIL ${problem}`);

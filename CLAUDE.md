@@ -15,12 +15,12 @@ Skills live in two places. Five have their source in `.agents/skills/` (frontend
 ```
 app/ → features/ → core/
 infrastructure/ implements the contracts of core/
-shared/ is used by every layer except core/
+shared/ is used by every layer except core/ (core/ imports only @/shared/errors)
 ```
 
 `core/` does not import Next.js, Supabase, HTTP or React. If an import breaks that, the logic is in the wrong layer.
 
-A route handler is the composition root, the only place that instantiates a repository and a service. The worked example is in `architecture.md`.
+A route handler is the composition root, the place that instantiates a repository and a service. The one exception is a session gate in `infrastructure/database/` such as `requirePlatformAdmin()`. The worked example is in `architecture.md`.
 
 ## Actual state of the code
 
@@ -30,17 +30,19 @@ What is implemented and working:
 |------|---------|
 | API envelope (`ok` / `created` / `handleError`) | `src/shared/utils/api-handler.ts` |
 | Typed error hierarchy | `src/shared/errors/index.ts` |
-| Rate limit (Upstash, no-op without env) | `src/shared/utils/rate-limit.ts` |
+| Rate limit (Upstash, no-op without env; per-caller budget, `clientIp` for public routes) | `src/shared/utils/rate-limit.ts` |
 | HTML escaping and email template | `src/shared/utils/html.ts` (`escapeHtml`, `renderTemplate`) |
 | GET for a URL third parties can influence (does not decode Brotli) | `src/shared/http/safe-get.ts` (`safeGet`) |
-| Sign-up and sign-in by an 8-digit email code, no password, no link, onboarding and consent | `src/app/auth/sign-in/`, `src/app/onboarding/`, `src/app/(authenticated)/layout.tsx` (gate), `src/infrastructure/database/auth-session.ts` (`getCurrentUser` for API routes, `getCurrentUserForPage` for server pages, base check), `src/shared/utils/otp.ts`, `src/infrastructure/database/profile.ts`, `supabase/config.toml`, `supabase/templates/code.html`, `supabase/migrations/20261025{170000,180000}_*.sql` (no passwords, profiles and consents), `supabase/migrations/20261111{000000,000100,000200}_*.sql` (end password sessions, `complete_onboarding()`, acceptance per terms version) |
+| Sign-up and sign-in by an 8-digit email code, no password, no link, onboarding and consent | `src/app/auth/sign-in/`, `src/app/onboarding/`, `src/app/(authenticated)/layout.tsx` (gate), `src/infrastructure/database/auth-session.ts` (`getCurrentUser` for API routes, `getCurrentUserForPage` for server pages, base check), `src/shared/utils/otp.ts`, `src/shared/utils/otp-cooldown.ts` (60 s wait per address), `src/shared/utils/safe-next.ts`, `src/infrastructure/database/profile.ts`, `supabase/config.toml`, `supabase/templates/code.html`, `supabase/migrations/20261025{170000,180000}_*.sql` (no passwords, profiles and consents), `supabase/migrations/20261111{000000,000100,000200}_*.sql` (end password sessions, `complete_onboarding()`, acceptance per terms version) |
+| Non-login email links (email change), verified by `token_hash` and an explicit type | `src/app/auth/confirm/route.ts`, `supabase/templates/email-change.html` |
 | Supabase session by cookie | `src/proxy.ts` (only refreshes the cookie), `src/infrastructure/database/{server,client,admin,auth-session}.ts` |
-| Example domain (users) | `src/core/users/`, `src/infrastructure/repositories/user.repository.ts`, `src/app/api/v1/users/route.ts` |
+| Example domain (users: read and update own profile) | `src/core/users/`, `src/infrastructure/repositories/user.repository.ts`, `src/app/api/v1/users/route.ts` |
+| Checkout and customer portal (forward to the billing port) | `src/app/api/v1/checkout/route.ts`, `src/app/api/v1/customer-portal/route.ts` |
 | Providers (adapters) | `llm/anthropic.provider.ts`, `email/resend.provider.ts`, `billing/polar.provider.ts` |
 | Ports they implement | `src/core/{llm,email,billing}/contracts/index.ts` |
 | Model refusal error (HTTP 200, `stop_reason: refusal`) | `LLMRefusalError` in `src/shared/errors/index.ts` |
-| Polar webhook with signature verification | `src/app/api/v1/webhooks/polar/route.ts` |
-| Platform super-admin gate | `supabase/migrations/20260827000000_platform_admin.sql`, `src/core/platform/`, `src/infrastructure/database/platform-admin-session.ts` |
+| Polar webhook: signature verified in the adapter, its own rate budget per sender | `src/app/api/v1/webhooks/polar/route.ts`, `src/infrastructure/billing/polar.webhook.ts` |
+| Platform super-admin gate | `supabase/migrations/20260827000000_platform_admin.sql`, `src/core/platform/`, `src/infrastructure/database/platform-admin-session.ts`, `src/app/api/v1/admin/whoami/route.ts` (worked example) |
 | Cookie-based i18n (pt-BR/pt/en, no URL prefix) | `src/shared/i18n/` |
 | TanStack Query provider | `src/shared/providers/query-provider.tsx` |
 | Zustand (UI state, not server state) | `src/shared/stores/` |
@@ -50,11 +52,10 @@ Directories that **exist but are empty**. The rules describe the pattern, not th
 - `src/features/`: no features yet. The first one sets the `{feature}/{components,hooks}/` pattern
 - `src/shared/components/ui/`: `components.json` points shadcn here, but no component has been installed. Run `pnpm dlx shadcn@latest add <component>` before importing.
 - `src/config/prompts/`, `docs/architecture/`
-- `src/core/users/services/__tests__/` (the `platform` domain already has a test; `users` does not yet)
 
 ## Known gaps (not bugs, pending work in the template)
 
-1. **Few tests.** `jest.config.js` exists and works (ts-jest, jsdom by default, `@/` alias). Suites today: the platform gate, the auth session helpers and the onboarding check (`src/infrastructure/database/__tests__/`), `safeGet`, and the `html`, `otp` and `safe-next` utils. `scripts/check-auth-config.test.mjs` runs outside jest, with `pnpm test:auth-config`. The `users` domain, the providers and the route handlers have none. A pure node test opts out of jsdom with `@jest-environment node` at the top of the file.
+1. **Few tests.** `jest.config.js` exists and works (ts-jest, jsdom by default, `@/` alias). Suites today: the platform gate, the auth session helpers and the onboarding check (`src/infrastructure/database/__tests__/`), the `users` services, the Polar webhook verifier, `safeGet`, and the `html`, `otp`, `otp-cooldown` and `safe-next` utils. `scripts/check-auth-config.test.mjs` runs outside jest, with `pnpm test:auth-config`. The providers (LLM, email, billing calls) and the route handlers have none. A pure node test opts out of jsdom with `@jest-environment node` at the top of the file.
 2. **The Supabase types are a placeholder.** `src/infrastructure/database/types.ts` declares `Tables: { [name: string]: GenericTable }` with `Record<string, unknown>`, so the typed client validates nothing. Generate the real types (`supabase gen types typescript --project-id <id>`) as soon as there is a schema. The Supabase CLI is not a project dependency; use `pnpm dlx supabase`.
 3. **The Anthropic SDK is behind the models.** The IDs in `anthropic.provider.ts` are current (`claude-opus-5-5` by default), but the `Model` union of `@anthropic-ai/sdk@0.121.0` does not list the 5.5 family: they pass through the type's `(string & {})` fallback, not because they are declared. It works, and you lose autocomplete and the wrong-ID check. Upgrade the SDK before using the provider in earnest.
 4. **`.nvmrc` says 22.** Node 24 is Vercel's current default; the `.nvmrc` is the one that is behind.

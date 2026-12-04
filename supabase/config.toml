@@ -23,7 +23,7 @@ otp_expiry = 900
 # so this is the limit that counts. Keep the two equal.
 max_frequency = "60s"
 
-# Both templates carry {{ .Token }} and no link. A mail scanner that opens a link
+# The sign-in templates carry {{ .Token }} and no link. A mail scanner that opens a link
 # consumes its one-time token, which would leave the code dead.
 [auth.email.template.confirmation]
 subject = "Your sign-in code"
@@ -32,3 +32,17 @@ content_path = "./supabase/templates/code.html"
 [auth.email.template.magic_link]
 subject = "Your sign-in code"
 content_path = "./supabase/templates/code.html"
+
+# Passwords are blanked in this template, so a "recovery" email is only another way
+# to sign in. Anyone can ask for one with the public key (POST /auth/v1/recover),
+# and the CLI default template carries {{ .ConfirmationURL }}: a link that signs in.
+# Wiring the code template here keeps that door a typed code too.
+[auth.email.template.recovery]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/code.html"
+
+# The one link the template sends. It carries a token hash and an explicit type to
+# /auth/confirm, never {{ .ConfirmationURL }}, which would land on site_url.
+[auth.email.template.email_change]
+subject = "Confirm your new email"
+content_path = "./supabase/templates/email-change.html"

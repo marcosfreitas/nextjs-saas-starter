@@ -13,6 +13,9 @@ const GOOD = {
   smtp_max_frequency: 60,
   mailer_templates_confirmation_content: GOOD_TEMPLATE,
   mailer_templates_magic_link_content: GOOD_TEMPLATE,
+  mailer_templates_recovery_content: GOOD_TEMPLATE,
+  mailer_templates_email_change_content:
+    '<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change">Confirm</a>',
 };
 
 test('passes a config that matches the standard', () => {
@@ -72,4 +75,26 @@ test('a missing email gap counts as a failure', () => {
   const rest = { ...GOOD };
   delete rest.smtp_max_frequency;
   assert.match(checkAuthConfig(rest).join('\n'), /smtp_max_frequency/);
+});
+
+test('flags a recovery email that still carries a link', () => {
+  const problems = checkAuthConfig({
+    ...GOOD,
+    mailer_templates_recovery_content: '<a href="{{ .ConfirmationURL }}">Reset</a>',
+  });
+  assert.match(problems.join('\n'), /mailer_templates_recovery_content must show/);
+});
+
+test('flags an email-change template left on the default link', () => {
+  const problems = checkAuthConfig({
+    ...GOOD,
+    mailer_templates_email_change_content: '<a href="{{ .ConfirmationURL }}">Change Email</a>',
+  });
+  assert.match(problems.join('\n'), /mailer_templates_email_change_content must link to \/auth\/confirm/);
+});
+
+test('a missing email-change template counts as a failure', () => {
+  const config = { ...GOOD };
+  delete config.mailer_templates_email_change_content;
+  assert.match(checkAuthConfig(config).join('\n'), /mailer_templates_email_change_content/);
 });
