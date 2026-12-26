@@ -49,7 +49,7 @@ only says where to look hard, and it must not be used as a rule in itself:
   provider error text staying out of responses, outbound requests to URLs others can influence.
 - **Errors** (`error-handling.md`): typed errors, the envelope, what reaches the client.
 - **LLM** (`llm-guidelines.md`): only when the paths match.
-- **Process** (`sdlc.md`, `tech-stack.md`): commit prefix and trailer when reviewing commits,
+- **Process** (`sdlc.md`, `project-workflow.md`, `tech-stack.md`): commit prefix and trailer when reviewing commits,
   exact dependency pins when `package.json` is in the target.
 
 "The code next to it already does this" is not a defence. Report it anyway; in a diff review, a

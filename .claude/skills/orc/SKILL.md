@@ -139,7 +139,7 @@ ORC's part is the judgement around them. When a change drifts from a recorded de
 - Check the current phase before recommending implementation work, and flag a phase-gate violation when it would block a later dependency.
 - Prefer small, testable increments aligned with an existing contract.
 - When the documents are ambiguous on a decision, surface it; do not resolve it silently.
-- Before a commit, the gate in `sdlc.md` must pass.
+- Before a commit, the gate in `project-workflow.md` must pass.
 
 ---
 

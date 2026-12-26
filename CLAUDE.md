@@ -4,7 +4,7 @@ SaaS boilerplate on Next.js 16 / React 19, organised as DDD + Clean Architecture
 
 ## Detailed rules
 
-The rules live in `.agents/rules/` and reach Claude through `.claude/rules/`, which is a symlink to that folder. Each file has a `paths` block at the top, and the rule enters the context only when Claude touches a file that matches the pattern. There is no need to open the file by hand. When you create a rule, give it its `paths` in the frontmatter. A rule with no `paths` loads in every session, so use that only for what applies everywhere (today: `sdlc.md` and `tech-stack.md`, plus the product's `context.md` once it exists).
+The rules live in `.agents/rules/` and reach Claude through `.claude/rules/`, which is a symlink to that folder. Each file has a `paths` block at the top, and the rule enters the context only when Claude touches a file that matches the pattern. There is no need to open the file by hand. When you create a rule, give it its `paths` in the frontmatter. A rule with no `paths` loads in every session, so use that only for what applies everywhere (today: `sdlc.md`, `project-workflow.md` and `tech-stack.md`, plus the product's `context.md` once it exists).
 
 `orc` (`/orc`) looks after phases, the roadmap and the product context. The architectural decisions do not live in it: they are in the rules, which load on their own.
 
@@ -79,4 +79,4 @@ NODE_OPTIONS="--max-old-space-size=1536" timeout 300 pnpm test --runInBand
 
 ## Before committing
 
-The gate (typecheck, lint, test, build, and the from-scratch migration run when `supabase/` changes) and the steps for adding a domain are in `.agents/rules/sdlc.md`, which loads in every session. Commits follow Conventional Commits, one logical unit per commit.
+The gate (typecheck, lint, test, build, and the from-scratch migration run when `supabase/` changes) and the steps for adding a domain are in `.agents/rules/project-workflow.md`. The general sequence is in `.agents/rules/sdlc.md`, the same text in every project. Both load in every session. Commits follow Conventional Commits, one logical unit per commit.
